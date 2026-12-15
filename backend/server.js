@@ -35,7 +35,19 @@ app.post('/api/auth/signup', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, salt);
     user = new User({ name, email, password: hashedPassword, phone, role });
     await user.save();
-    res.status(201).json({ message: 'User created successfully', user: { id: user._id, name: user.name, role: user.role } });
+    res.status(201).json({
+      message: 'User created successfully',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        location: user.location,
+        isOnline: user.isOnline ?? true,
+        profilePicture: user.profilePicture || ''
+      }
+    });
   } catch (error) { res.status(500).json({ message: 'Server error' }); }
 });
 
@@ -48,7 +60,19 @@ app.post('/api/auth/login', async (req, res) => {
     
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
-    res.json({ message: 'Login successful', user: { id: user._id, name: user.name, role: user.role, location: user.location, isOnline: user.isOnline ?? true } });
+    res.json({
+      message: 'Login successful',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        location: user.location,
+        isOnline: user.isOnline ?? true,
+        profilePicture: user.profilePicture || ''
+      }
+    });
   } catch (error) { res.status(500).json({ message: 'Server error' }); }
 });
 
@@ -326,4 +350,4 @@ app.post('/api/admin/add-admin', async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'Server error' }); }
 });
 
-app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

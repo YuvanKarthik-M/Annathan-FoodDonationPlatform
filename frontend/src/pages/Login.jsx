@@ -94,13 +94,15 @@ export default function Login() {
         <div className="flex justify-between items-center mb-8">
           <button
             onClick={() => navigate('/')}
-            className="text-muted hover:text-main flex items-center gap-2 font-medium"
+            className="btn btn-outline"
+            style={{ padding: '0.5rem 0.95rem', fontSize: '0.875rem' }}
           >
-            <ArrowLeft size={18} /> Back to Home
+            <ArrowLeft size={16} /> Back to Home
           </button>
           <button
             onClick={() => { setIsLogin(!isLogin); if (isLogin && role === 'admin') setRole('donor'); }}
-            className="text-primary font-semibold"
+            className="btn btn-soft-primary"
+            style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }}
           >
             {isLogin ? 'Create an account' : 'Log in instead'}
           </button>
@@ -117,7 +119,7 @@ export default function Login() {
 
             {/* Role Selector Tabs (Only for Signup) */}
             {!isLogin && (
-              <div className="flex gap-2" style={{ padding: '0.25rem', background: 'var(--border)', borderRadius: '0.5rem', marginBottom: '2rem' }}>
+              <div className="flex gap-2" style={{ padding: '0.35rem', background: '#0f172a', border: '1px solid var(--border)', borderRadius: '0.75rem', marginBottom: '2rem' }}>
                 {['donor', 'ngo'].map(r => (
                   <button
                     key={r}
@@ -125,16 +127,18 @@ export default function Login() {
                     type="button"
                     style={{
                       flex: 1,
-                      padding: '0.5rem',
-                      borderRadius: '0.4rem',
-                      fontWeight: 500,
-                      background: role === r ? 'var(--surface)' : 'transparent',
-                      color: role === r ? 'var(--text-main)' : 'var(--text-muted)',
-                      boxShadow: role === r ? 'var(--shadow-sm)' : 'none',
-                      textTransform: 'capitalize'
+                      padding: '0.6rem 0.75rem',
+                      borderRadius: '0.5rem',
+                      fontWeight: 600,
+                      background: role === r ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0.08) 100%)' : 'transparent',
+                      border: role === r ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid transparent',
+                      color: role === r ? '#34d399' : 'var(--text-muted)',
+                      boxShadow: role === r ? '0 2px 10px rgba(16, 185, 129, 0.14)' : 'none',
+                      textTransform: 'capitalize',
+                      transition: 'all 0.2s ease'
                     }}
                   >
-                    {r}
+                    {r === 'ngo' ? 'NGO / Organization' : r}
                   </button>
                 ))}
               </div>
