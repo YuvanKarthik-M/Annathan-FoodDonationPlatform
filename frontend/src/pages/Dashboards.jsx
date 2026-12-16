@@ -537,8 +537,18 @@ export const DonorDashboard = () => {
     }
   };
 
+  const fetchHistory = async (donorId) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/donations/history?donorId=${donorId}`);
+      if (res.ok) {
+        setHistory(await res.json());
+        setNow(new Date());
+      }
+    } catch (e) { }
+  };
+
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15000);
+    const timer = setInterval(() => setNow(new Date()), 5000);
     return () => clearInterval(timer);
   }, []);
 
@@ -551,15 +561,13 @@ export const DonorDashboard = () => {
     }
   }, [activeTab]);
 
-  const fetchHistory = async (donorId) => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/donations/history?donorId=${donorId}`);
-      if (res.ok) {
-        setHistory(await res.json());
-        setNow(new Date());
-      }
-    } catch (e) { }
-  };
+  useEffect(() => {
+    if (!user?.id) return;
+    const hasNewlyExpiredAccepted = history.some(d => d.status === 'accepted' && isDonationExpired(d, now));
+    if (hasNewlyExpiredAccepted) {
+      fetchHistory(user.id);
+    }
+  }, [now, history, user?.id]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -667,7 +675,7 @@ export const DonorDashboard = () => {
                   </div>
                   <div className="flex items-center gap-4">
                     <h2 style={{ color: '#fbbf24', fontSize: '2.25rem', fontWeight: 700 }}>
-                      {history.filter(d => d.status === 'accepted' || (d.status === 'pending' && !isDonationExpired(d, now))).length}
+                      {history.filter(d => (d.status === 'accepted' || d.status === 'pending') && !isDonationExpired(d, now)).length}
                     </h2>
                     <div style={{ padding: '0.7rem', borderRadius: '0.75rem', background: 'rgba(245, 158, 11, 0.12)', color: '#fbbf24' }}>
                       <Package size={22} />
@@ -698,18 +706,22 @@ export const DonorDashboard = () => {
           ) : (
             <Row gutter={[16, 16]}>
               {history.map(d => {
-                const expired = isDonationExpired(d, now);
+                const expired = d.status === 'expired' || ((d.status === 'pending' || d.status === 'accepted') && isDonationExpired(d, now));
+                const isCompleted = d.status === 'completed';
+                const isActiveAccepted = d.status === 'accepted' && !expired;
+                const isFailedAfterAccept = d.status === 'expired' || (d.status === 'accepted' && expired);
+
                 const topAccent =
-                  d.status === 'accepted' ? '#10b981'
-                    : d.status === 'completed' ? '#3b82f6'
+                  isActiveAccepted ? '#10b981'
+                    : isCompleted ? '#3b82f6'
                       : (expired || d.allRejected ? '#ef4444' : '#f59e0b');
                 const tagColor =
-                  d.status === 'accepted' ? 'success'
-                    : d.status === 'completed' ? 'blue'
+                  isActiveAccepted ? 'success'
+                    : isCompleted ? 'blue'
                       : (expired || d.allRejected ? 'error' : 'warning');
                 const statusLabel =
-                  d.status === 'accepted' ? 'ACCEPTED'
-                    : d.status === 'completed' ? 'COMPLETED'
+                  isActiveAccepted ? 'ACCEPTED'
+                    : isCompleted ? 'COMPLETED'
                       : (expired ? 'EXPIRED' : (d.allRejected ? 'REJECTED' : 'PENDING'));
 
                 return (
@@ -756,11 +768,19 @@ export const DonorDashboard = () => {
 
                         <p className="text-xs text-muted mb-1">
                           <strong>Status:</strong>{' '}
-                          {d.status === 'accepted' ? 'Assigned & En Route'
-                            : d.status === 'completed' ? 'Completed'
-                              : expired ? 'Time Limit Reached'
-                                : d.allRejected ? 'Rejected by all nearby NGOs' : 'Awaiting NGO Acceptance'}
+                          {isActiveAccepted ? 'Assigned & En Route'
+                            : isCompleted ? 'Completed'
+                              : isFailedAfterAccept ? 'Accepted by NGO, not collected before time limit'
+                                : expired ? 'Time Limit Reached'
+                                  : d.allRejected ? 'Rejected by all nearby NGOs' : 'Awaiting NGO Acceptance'}
                         </p>
+
+                        {isActiveAccepted && d.timeLimit && (
+                          <p className="text-xs text-muted mb-1 flex items-center gap-2">
+                            <Clock size={13} className="text-primary inline flex-shrink-0" />
+                            <span><strong>Pickup Deadline:</strong> <CountdownTimer expiryString={d.timeLimit} /></span>
+                          </p>
+                        )}
 
                         {d.status === 'completed' && (
                           <p className="text-xs text-muted mb-1 flex items-center gap-2">
@@ -942,7 +962,7 @@ export const NgoDashboard = () => {
   const [hqPosition, setHqPosition] = useState({ lat: 13.0827, lng: 80.2707 });
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15000);
+    const timer = setInterval(() => setNow(new Date()), 5000);
     return () => clearInterval(timer);
   }, []);
 
@@ -1042,8 +1062,16 @@ export const NgoDashboard = () => {
 
   const totalOperationsCount = pastDonations.filter(d => d.status === 'completed').length;
   const pendingRequests = activeDonations.filter(d => !isDonationExpired(d, now));
-  const activeOperations = pastDonations.filter(d => d.status === 'accepted');
+  const activeOperations = pastDonations.filter(d => d.status === 'accepted' && !isDonationExpired(d, now));
   const completedOperations = pastDonations.filter(d => d.status === 'completed');
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const hasNewlyExpiredAccepted = pastDonations.some(d => d.status === 'accepted' && isDonationExpired(d, now));
+    if (hasNewlyExpiredAccepted) {
+      fetchDonationsData(user);
+    }
+  }, [now]);
 
   const liveOperations = [
     ...activeOperations.map(d => ({ ...d, _liveType: 'active' })),
@@ -1264,8 +1292,8 @@ export const NgoDashboard = () => {
                           <div className="flex items-center gap-1 text-xs font-semibold" style={{ color: expired ? '#ef4444' : (isActive ? '#38bdf8' : '#fbbf24') }}>
                             <Clock size={14} />
                             {isActive
-                              ? (expired ? 'EXPIRED (Safe to Collect)' : <CountdownTimer expiryString={d.timeLimit} />)
-                              : `Expires: ${new Date(d.timeLimit).toLocaleString()}`}
+                              ? (expired ? 'EXPIRED' : <CountdownTimer expiryString={d.timeLimit} />)
+                              : <CountdownTimer expiryString={d.timeLimit} />}
                           </div>
                           <Button
                             type="link"
@@ -1289,10 +1317,11 @@ export const NgoDashboard = () => {
                           </Button>
                           <Button
                             type="primary"
+                            disabled={expired}
                             onClick={() => updateDonationStatus(d._id, 'completed')}
-                            style={{ flex: 1, background: '#0ea5e9', borderColor: '#0ea5e9' }}
+                            style={{ flex: 1, background: expired ? undefined : '#0ea5e9', borderColor: expired ? undefined : '#0ea5e9' }}
                           >
-                            Mark Completed
+                            {expired ? 'Expired' : 'Mark Completed'}
                           </Button>
                         </div>
                       ) : (
@@ -1441,7 +1470,7 @@ export const NgoDashboard = () => {
 
 export const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('home');
-  const [stats, setStats] = useState({ ngoCount: 0, donationCount: 0 });
+  const [stats, setStats] = useState({ ngoCount: 0, pendingNgoCount: 0, donationCount: 0 });
   const [ngos, setNgos] = useState([]);
   const [user, setUser] = useState(JSON.parse(localStorage.getItem('user') || '{}'));
   const [adminData, setAdminData] = useState({ name: '', email: '', password: '' });
@@ -1454,7 +1483,7 @@ export const AdminDashboard = () => {
       syncUserProfile(savedUser, setUser);
     }
     fetchStats();
-    if (activeTab === 'users') fetchNgos();
+    if (activeTab === 'home' || activeTab === 'users') fetchNgos();
   }, [activeTab]);
 
   const fetchStats = async () => {
@@ -1467,9 +1496,141 @@ export const AdminDashboard = () => {
     if (res.ok) setNgos(await res.json());
   };
 
+  const approveNgo = async (id) => {
+    const res = await fetch(`${API_BASE_URL}/api/admin/ngos/${id}/approve`, { method: 'PUT' });
+    if (res.ok) {
+      fetchNgos();
+      fetchStats();
+    }
+  };
+
   const toggleBlock = async (id) => {
     await fetch(`${API_BASE_URL}/api/admin/ngos/${id}/toggle-block`, { method: 'PUT' });
     fetchNgos();
+  };
+
+  const deleteNgo = async (id, name) => {
+    if (!window.confirm(`Are you sure you want to permanently delete "${name}"?`)) return;
+    const res = await fetch(`${API_BASE_URL}/api/admin/ngos/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      fetchNgos();
+      fetchStats();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      alert(data.message || 'Failed to delete NGO account.');
+    }
+  };
+
+  const pendingNgos = ngos.filter(n => n.isApproved === false);
+  const approvedNgos = ngos.filter(n => n.isApproved !== false);
+
+  const renderNgoCard = (ngo) => {
+    const isPendingApproval = ngo.isApproved === false;
+    const topAccent = isPendingApproval ? '#eab308' : (ngo.isBlocked ? '#ef4444' : '#10b981');
+    const iconBg = isPendingApproval ? 'rgba(234, 179, 8, 0.14)' : (ngo.isBlocked ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)');
+    const iconColor = isPendingApproval ? '#facc15' : (ngo.isBlocked ? '#f87171' : '#34d399');
+
+    return (
+      <Col xs={24} md={12} lg={8} key={ngo._id}>
+        <Card
+          variant="outlined"
+          style={{
+            height: '100%',
+            borderTop: `3px solid ${topAccent}`,
+            background: 'linear-gradient(160deg, rgba(22, 33, 54, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%)',
+            display: 'flex',
+            flexDirection: 'column'
+          }}
+          styles={{
+            body: {
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: '0.85rem',
+              padding: '1.25rem'
+            }
+          }}
+        >
+          <div>
+            <div className="flex justify-between items-start gap-2 mb-3">
+              <div className="flex items-center gap-3" style={{ minWidth: 0 }}>
+                <div style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '0.65rem',
+                  background: iconBg,
+                  color: iconColor,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <Users size={20} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <h4 className="font-bold truncate">{ngo.name}</h4>
+                  <p className="text-xs text-muted">Partner NGO</p>
+                </div>
+              </div>
+              <Tag color={isPendingApproval ? 'warning' : (ngo.isBlocked ? 'error' : 'success')} style={{ margin: 0, fontWeight: 700, flexShrink: 0 }}>
+                {isPendingApproval ? 'PENDING APPROVAL' : (ngo.isBlocked ? 'BLOCKED' : 'ACTIVE')}
+              </Tag>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.8rem' }}>
+              <div className="flex items-center gap-2 text-muted">
+                <Mail size={14} className="text-blue-400 flex-shrink-0" />
+                <span className="truncate">{ngo.email}</span>
+              </div>
+              <div className="flex items-center gap-2 text-muted">
+                <Phone size={14} className="text-emerald-400 flex-shrink-0" />
+                <span>{ngo.phone || 'No Phone'}</span>
+              </div>
+              <div className="flex items-center gap-2 text-muted">
+                <MapPin size={14} className="text-primary flex-shrink-0" />
+                <span>
+                  {ngo.location?.coordinates?.length === 2
+                    ? `HQ Set (${ngo.location.coordinates[1].toFixed(3)}, ${ngo.location.coordinates[0].toFixed(3)})`
+                    : 'HQ Coordinates Not Set'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-2" style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--border)' }}>
+            {isPendingApproval ? (
+              <Button
+                type="primary"
+                icon={<CheckCircle2 size={15} />}
+                onClick={() => approveNgo(ngo._id)}
+                style={{ flex: 1, fontWeight: 600 }}
+              >
+                Approve NGO
+              </Button>
+            ) : (
+              <Button
+                type={ngo.isBlocked ? 'primary' : 'default'}
+                danger={!ngo.isBlocked}
+                onClick={() => toggleBlock(ngo._id)}
+                style={{ flex: 1, fontWeight: 600 }}
+              >
+                {ngo.isBlocked ? 'Unblock NGO' : 'Block & Suspend'}
+              </Button>
+            )}
+            <Button
+              danger
+              icon={<Trash2 size={15} />}
+              onClick={() => deleteNgo(ngo._id, ngo.name)}
+              title="Delete NGO Account"
+              style={{ fontWeight: 600 }}
+            >
+              Delete
+            </Button>
+          </div>
+        </Card>
+      </Col>
+    );
   };
 
   const handleAddAdmin = async (e) => {
@@ -1522,7 +1683,14 @@ export const AdminDashboard = () => {
                 </div>
                 <h3 className="text-muted text-sm font-semibold mb-1">Impact Partners</h3>
                 <p className="text-4xl font-bold" style={{ color: '#fb923c' }}>{stats.ngoCount}</p>
-                <p className="text-xs text-muted mt-2">Verified NGOs actively collecting food</p>
+                <p className="text-xs text-muted mt-2">
+                  Verified NGOs actively collecting food
+                  {stats.pendingNgoCount > 0 && (
+                    <span style={{ color: '#facc15', fontWeight: 700, marginLeft: '0.4rem' }}>
+                      • {stats.pendingNgoCount} pending approval
+                    </span>
+                  )}
+                </p>
               </Card>
             </Col>
 
@@ -1572,29 +1740,25 @@ export const AdminDashboard = () => {
             </Col>
           </Row>
 
-          <div style={{ marginBottom: '0.75rem' }}>
-            <h4 className="font-bold text-lg">System Logistics Status</h4>
-          </div>
-          <Card
-            variant="outlined"
-            style={{
-              borderTop: '3px solid #10b981',
-              background: 'linear-gradient(160deg, rgba(22, 33, 54, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%)'
-            }}
-          >
-            <div className="flex items-center gap-4" style={{ minHeight: '110px' }}>
-              <div style={{ padding: '1rem', borderRadius: '0.75rem', background: 'rgba(16, 185, 129, 0.12)', color: '#34d399', flexShrink: 0 }}>
-                <Activity size={32} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <p className="font-bold text-lg text-main">AI Dispatcher is Healthy</p>
-                  <Tag color="success" style={{ margin: 0, fontWeight: 700 }}>ONLINE</Tag>
-                </div>
-                <p className="text-sm text-muted">Sequential 50km radius routing actively matching donors to nearest online NGOs.</p>
-              </div>
+          <div className="flex justify-between items-center mb-4" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div>
+              <h3 className="font-bold text-xl">Pending NGO Approvals</h3>
+              <p className="text-xs text-muted">Review and approve newly registered partner organizations</p>
             </div>
-          </Card>
+            <Button onClick={fetchNgos} icon={<RefreshCw size={14} />}>
+              Refresh
+            </Button>
+          </div>
+
+          {pendingNgos.length === 0 ? (
+            <div style={{ padding: '3rem 1rem', display: 'flex', justifyContent: 'center' }}>
+              <Empty description={<span className="text-muted">No pending NGO approvals right now.</span>} />
+            </div>
+          ) : (
+            <Row gutter={[16, 16]}>
+              {pendingNgos.map(renderNgoCard)}
+            </Row>
+          )}
         </div>
       )}
 
@@ -1608,7 +1772,7 @@ export const AdminDashboard = () => {
           <div style={{ height: '380px', width: '100%', borderRadius: '0.75rem', overflow: 'hidden', border: '1px solid var(--border)', marginBottom: '2.25rem' }}>
             <MapContainer center={[13.0827, 80.2707]} zoom={10} style={{ height: '100%', width: '100%' }}>
               <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
-              {ngos.filter(n => n.location && n.location.coordinates).map(ngo => (
+              {approvedNgos.filter(n => n.location && n.location.coordinates).map(ngo => (
                 <Marker key={ngo._id} position={[ngo.location.coordinates[1], ngo.location.coordinates[0]]} icon={customIcon} />
               ))}
             </MapContainer>
@@ -1617,101 +1781,20 @@ export const AdminDashboard = () => {
           <div className="flex justify-between items-center mb-4" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
               <h3 className="font-bold text-xl">NGO Directory &amp; Access Control</h3>
-              <p className="text-xs text-muted">Manage registered partner organizations and suspension status</p>
+              <p className="text-xs text-muted">Manage approved partner organizations, suspension status, and deletion</p>
             </div>
             <Button onClick={fetchNgos} icon={<RefreshCw size={14} />}>
               Refresh
             </Button>
           </div>
 
-          {ngos.length === 0 ? (
+          {approvedNgos.length === 0 ? (
             <div style={{ padding: '3rem 1rem', display: 'flex', justifyContent: 'center' }}>
-              <Empty description={<span className="text-muted">No NGOs registered.</span>} />
+              <Empty description={<span className="text-muted">No approved NGOs registered.</span>} />
             </div>
           ) : (
             <Row gutter={[16, 16]}>
-              {ngos.map(ngo => (
-                <Col xs={24} md={12} lg={8} key={ngo._id}>
-                  <Card
-                    variant="outlined"
-                    style={{
-                      height: '100%',
-                      borderTop: `3px solid ${ngo.isBlocked ? '#ef4444' : '#10b981'}`,
-                      background: 'linear-gradient(160deg, rgba(22, 33, 54, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%)',
-                      display: 'flex',
-                      flexDirection: 'column'
-                    }}
-                    styles={{
-                      body: {
-                        flex: 1,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: '0.85rem',
-                        padding: '1.25rem'
-                      }
-                    }}
-                  >
-                    <div>
-                      <div className="flex justify-between items-start gap-2 mb-3">
-                        <div className="flex items-center gap-3" style={{ minWidth: 0 }}>
-                          <div style={{
-                            width: '44px',
-                            height: '44px',
-                            borderRadius: '0.65rem',
-                            background: ngo.isBlocked ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)',
-                            color: ngo.isBlocked ? '#f87171' : '#34d399',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0
-                          }}>
-                            <Users size={20} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <h4 className="font-bold truncate">{ngo.name}</h4>
-                            <p className="text-xs text-muted">Partner NGO</p>
-                          </div>
-                        </div>
-                        <Tag color={ngo.isBlocked ? 'error' : 'success'} style={{ margin: 0, fontWeight: 700, flexShrink: 0 }}>
-                          {ngo.isBlocked ? 'BLOCKED' : 'ACTIVE'}
-                        </Tag>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.8rem' }}>
-                        <div className="flex items-center gap-2 text-muted">
-                          <Mail size={14} className="text-blue-400 flex-shrink-0" />
-                          <span className="truncate">{ngo.email}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-muted">
-                          <Phone size={14} className="text-emerald-400 flex-shrink-0" />
-                          <span>{ngo.phone || 'No Phone'}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-muted">
-                          <MapPin size={14} className="text-primary flex-shrink-0" />
-                          <span>
-                            {ngo.location?.coordinates?.length === 2
-                              ? `HQ Set (${ngo.location.coordinates[1].toFixed(3)}, ${ngo.location.coordinates[0].toFixed(3)})`
-                              : 'HQ Coordinates Not Set'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--border)' }}>
-                      <Button
-                        type={ngo.isBlocked ? 'primary' : 'default'}
-                        danger={!ngo.isBlocked}
-                        block
-                        onClick={() => toggleBlock(ngo._id)}
-                        style={{ fontWeight: 600 }}
-                      >
-                        {ngo.isBlocked ? 'Unblock NGO' : 'Block & Suspend'}
-                      </Button>
-                    </div>
-                  </Card>
-                </Col>
-              ))}
+              {approvedNgos.map(renderNgoCard)}
             </Row>
           )}
         </div>

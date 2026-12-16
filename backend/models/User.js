@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
     coordinates: { type: [Number], default: [80.2707, 13.0827] } // default to Chennai [lng, lat]
   },
   serviceRadiusKm: { type: Number, default: 15 },
+  isApproved: { type: Boolean, default: true },
   isBlocked: { type: Boolean, default: false },
   isOnline: { type: Boolean, default: true },
   profilePicture: { type: String, default: '' }

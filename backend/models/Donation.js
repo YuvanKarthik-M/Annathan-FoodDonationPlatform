@@ -12,11 +12,12 @@ const donationSchema = new mongoose.Schema({
     coordinates: { type: [Number], required: true } // [lng, lat]
   },
   image: { type: String, default: '' },
-  status: { type: String, enum: ['pending', 'accepted', 'rejected', 'completed'], default: 'pending' },
+  status: { type: String, enum: ['pending', 'accepted', 'rejected', 'completed', 'expired'], default: 'pending' },
   claimedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // The AI Auto-assigned NGO
   rejectedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], // Track who "passed" this request
-  collectedAt: { type: Date }
+  collectedAt: { type: Date },
+  apologyEmailSent: { type: Boolean, default: false }
 }, { timestamps: true });
 
 donationSchema.index({ location: '2dsphere' });
